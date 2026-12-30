@@ -23,6 +23,7 @@ import java.io.FileReader;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
+import java.io.PrintStream;
 import java.io.InputStream;
 import java.io.Reader;
 
@@ -148,6 +149,9 @@ public class HTGT
 	final public static int       FONTSIZE            = 13;
 	final public static double    FONTSMALL           = 0.75;
 	final public static int       HISTORY_SIZE        = 10;
+
+	final public static int       EXIT_DEFAULT = 0;
+	final public static int       EXIT_USAGE   = 2; // Exit status for invalid command line arguments.
 
 	final public static int       NONE  = 0;
 	final public static int       CTRL  = FNX.getCtrlMask();
@@ -417,21 +421,73 @@ public class HTGT
 		return String.format(URL_REDIRECT, FNX.urlencode(dst));
 	}
 
-	public static void main(String[] args)
+	// Handles all command line arguments. This may terminate the JVM!
+	private static void parseArguments(String[] args)
 	{
-		if(args.length > 0)
+		boolean help    = false;
+		boolean version = false;
+		boolean debug   = false;
+
+		// Check all arguments first, then act on them.
+		// The index is meant for future options which take a value.
+		for(int i = 0; i < args.length; i++)
 		{
-			if(args[0].equals("-v"))
+			switch(args[i])
 			{
-				// Required for Makefile!
-				System.out.println(getVersion(false));
-				System.exit(0);
-			}
-			else if(args[0].equals("-d"))
-			{
-				FNX.enableDebugging();
+				case "-h":
+				case "--help":
+					help = true;
+					break;
+
+				case "-v":
+				case "--version":
+					version = true;
+					break;
+
+				case "-d":
+				case "--debug":
+					debug = true;
+					break;
+
+				default:
+					System.err.printf("Unknown argument: %s%n%n", args[i]);
+					printUsage(System.err);
+					System.exit(EXIT_USAGE);
 			}
 		}
+
+		if(help)
+		{
+			printUsage(System.out);
+			System.exit(EXIT_DEFAULT);
+		}
+
+		if(version)
+		{
+			// Required for Makefile! Don't print anything else here.
+			System.out.println(getVersion(false));
+			System.exit(EXIT_DEFAULT);
+		}
+
+		if(debug)
+		{
+			FNX.enableDebugging();
+		}
+	}
+
+	private static void printUsage(PrintStream out)
+	{
+		out.println("Usage: java -jar HTGT.jar [options]");
+		out.println();
+		out.println("Options:");
+		out.println("  -h, --help       Show this help and exit");
+		out.println("  -v, --version    Show the version and exit");
+		out.println("  -d, --debug      Enable debug output");
+	}
+
+	public static void main(String[] args)
+	{
+		parseArguments(args);
 
 		// Beim Debuggen aus dem Editor heraus sollen standardmäßig alle Debugausgaben sichtbar sein.
 		// Heißt im Detail: Wenn die Versionsdatei im JAR nicht existiert, wird der Debugmodus aktiviert.
@@ -5430,7 +5486,7 @@ public class HTGT
 		if(closeFile())
 		{
 			FNX.dbg("Good bye!");
-			System.exit(0);
+			System.exit(EXIT_DEFAULT);
 		}
 		else
 		{
