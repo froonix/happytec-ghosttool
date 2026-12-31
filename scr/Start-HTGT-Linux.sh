@@ -7,4 +7,4 @@ then
 fi
 
 cd "$(dirname $0)" && \
-"$java" -jar "HTGT.jar"
+"$java" -jar "HTGT.jar" "$@"

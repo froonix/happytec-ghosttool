@@ -1,2 +1,2 @@
 @ECHO OFF
-java -jar "HTGT.jar"
+java -jar "HTGT.jar" %*
