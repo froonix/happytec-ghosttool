@@ -153,6 +153,12 @@ public class HTGT
 	final public static int       EXIT_DEFAULT = 0;
 	final public static int       EXIT_USAGE   = 2; // Exit status for invalid command line arguments.
 
+	// Allowed names for -c/--config. Must not start with a dash, so that a
+	// forgotten name is not confused with the following option. A slash is
+	// not allowed either, java.util.prefs would use it as path separator.
+	final public static int       CONFIG_NAME_MAXLEN = 32;
+	final public static String    CONFIG_NAME_REGEX  = "^[A-Za-z0-9_][A-Za-z0-9_-]{0," + (CONFIG_NAME_MAXLEN - 1) + "}$";
+
 	final public static int       NONE  = 0;
 	final public static int       CTRL  = FNX.getCtrlMask();
 	final public static int       SHIFT = ActionEvent.SHIFT_MASK;
@@ -236,6 +242,7 @@ public class HTGT
 	private static ResourceBundle                                       lang;
 
 	private static Preferences                                          cfg;
+	private static String                                               cfgName;
 	private static File                                                 dll;
 	private static File                                                 file;
 	private static int                                                  profile;
@@ -427,9 +434,9 @@ public class HTGT
 		boolean help    = false;
 		boolean version = false;
 		boolean debug   = false;
+		String  config  = null;
 
 		// Check all arguments first, then act on them.
-		// The index is meant for future options which take a value.
 		for(int i = 0; i < args.length; i++)
 		{
 			switch(args[i])
@@ -449,10 +456,29 @@ public class HTGT
 					debug = true;
 					break;
 
+				case "-c":
+				case "--config":
+					if(config != null)
+					{
+						exitUsage("Option %s must not be given more than once.", args[i]);
+					}
+					else if(i + 1 >= args.length)
+					{
+						exitUsage("Missing name after option %s.", args[i]);
+					}
+
+					config = args[++i];
+
+					// An empty name selects the default configuration.
+					if(!config.isEmpty() && !config.matches(CONFIG_NAME_REGEX))
+					{
+						exitUsage("Invalid configuration name: %s", config);
+					}
+
+					break;
+
 				default:
-					System.err.printf("Unknown argument: %s%n%n", args[i]);
-					printUsage(System.err);
-					System.exit(EXIT_USAGE);
+					exitUsage("Unknown argument: %s", args[i]);
 			}
 		}
 
@@ -473,6 +499,19 @@ public class HTGT
 		{
 			FNX.enableDebugging();
 		}
+
+		if(config != null && !config.isEmpty())
+		{
+			cfgName = config;
+		}
+	}
+
+	// Prints an error message and the usage, then terminates the JVM.
+	private static void exitUsage(String message, String argument)
+	{
+		System.err.printf(message + "%n%n", argument);
+		printUsage(System.err);
+		System.exit(EXIT_USAGE);
 	}
 
 	private static void printUsage(PrintStream out)
@@ -480,9 +519,12 @@ public class HTGT
 		out.println("Usage: java -jar HTGT.jar [options]");
 		out.println();
 		out.println("Options:");
-		out.println("  -h, --help       Show this help and exit");
-		out.println("  -v, --version    Show the version and exit");
-		out.println("  -d, --debug      Enable debug output");
+		out.println("  -h, --help             Show this help and exit");
+		out.println("  -v, --version          Show the version and exit");
+		out.println("  -d, --debug            Enable debug output");
+		out.println("  -c, --config <name>    Use a separate configuration for testing.");
+		out.printf( "                         Up to %d characters: A-Z a-z 0-9 _ -%n", CONFIG_NAME_MAXLEN);
+		out.println("                         (must not start with a dash)");
 	}
 
 	public static void main(String[] args)
@@ -505,7 +547,10 @@ public class HTGT
 		// Aktuell gibt es nur eine Konfiguration für den ganzen User-
 		// account. Das heißt, dass mehrere unterschiedliche Bewerbe und
 		// OfflineProfiles nicht möglich sind. Siehe GitHub Issue #7.
-		cfg = Preferences.userRoot().node(APPLICATION_NAME);
+		// Mit -c/--config kann davon abweichend ein anderer Knoten gewählt werden.
+		cfg = Preferences.userRoot().node((cfgName == null) ? APPLICATION_NAME : APPLICATION_NAME + "-" + cfgName);
+
+		FNX.dbgf("Configuration: %s (%s)", (cfgName == null) ? "default" : cfgName, cfg.absolutePath());
 
 		// ...
 		setupIPVersion();
@@ -627,7 +672,7 @@ public class HTGT
 		UIManager.put("OptionPane.yesButtonText",                       FNX.getLangString(lang, "yes"));
 		UIManager.put("OptionPane.noButtonText",                        FNX.getLangString(lang, "no"));
 
-		mainWindow = new JFrame(APPLICATION_TITLE);
+		mainWindow = new JFrame(getApplicationTitle());
 		mainWindow.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 		mainWindow.setJMenuBar(getMenubar());
 
@@ -1124,6 +1169,12 @@ public class HTGT
 		}
 	}
 
+	// Includes the name of a non-default configuration.
+	private static String getApplicationTitle()
+	{
+		return (cfgName == null) ? APPLICATION_TITLE : APPLICATION_TITLE + " [" + cfgName + "]";
+	}
+
 	public static void updateWindowTitle()
 	{
 		String filename = "";
@@ -1135,17 +1186,13 @@ public class HTGT
 			profilename = " – " + nickname;
 			filename = " – " + file.getAbsolutePath();
 
-			//profilename = ": " + nickname + "";
-			//filename = " @ " + file.getAbsolutePath();
-
 			if(OfflineProfiles.changed())
 			{
 				suffix = " *";
 			}
 		}
 
-		mainWindow.setTitle(APPLICATION_TITLE + profilename + filename + suffix);
-		//mainWindow.setTitle(APPLICATION_NAME + profilename + filename + suffix);
+		mainWindow.setTitle(getApplicationTitle() + profilename + filename + suffix);
 	}
 
 	public static int ghostImport(File f) throws Exception
